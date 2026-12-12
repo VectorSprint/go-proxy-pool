@@ -80,6 +80,13 @@ proxyURL := proxy.URL()
 // http://tgkoroke:tgkorfedwoksokfed@40.27.182.2:3128
 ```
 
+主机也可以写域名；在行首加 `socks5://` 会生成 SOCKS5 代理 URL。有些供应商的 HTTP 代理只放行 443 端口，连 IMAP 993 这类端口要走 SOCKS5：
+
+```go
+proxy, err := simpleproxy.Parse("socks5://dc.decodo.com:10001:user:pass")
+// proxy.URL() => socks5://user:pass@dc.decodo.com:10001
+```
+
 如果同一段代理只需要替换 IPv4 最后一位，也可以由调用方传入范围动态生成，不需要把代理信息硬编码在 pkg 里：
 
 ```go

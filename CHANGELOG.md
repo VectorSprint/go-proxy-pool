@@ -6,9 +6,12 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-12
+
 ### Added
 
-- Nothing yet.
+- `simpleproxy.Parse` accepts an optional `socks5://` or `http://` prefix and builds a URL with that scheme
+- `simpleproxy.Parse` accepts a dotted DNS name as the proxy host, besides an IPv4 address
 
 ## [0.4.0] - 2026-05-14
 

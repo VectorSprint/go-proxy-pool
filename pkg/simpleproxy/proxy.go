@@ -1,4 +1,4 @@
-// Package simpleproxy supports plain authenticated HTTP proxy entries.
+// Package simpleproxy supports plain authenticated HTTP and SOCKS5 proxy entries.
 package simpleproxy
 
 import (
@@ -10,24 +10,38 @@ import (
 	"strings"
 )
 
-// Proxy is a plain authenticated HTTP proxy endpoint.
+// Proxy is a plain authenticated HTTP or SOCKS5 proxy endpoint.
 type Proxy struct {
+	// Scheme is "http" or "socks5"; empty means "http".
+	Scheme   string
 	Host     string
 	Port     int
 	Username string
 	Password string
 }
 
-// Parse parses ip:port:username:password proxy entries.
+// Parse parses [scheme://]host:port:username:password proxy entries. The
+// scheme is http (the default) or socks5; the host is an IPv4 address or a
+// dotted DNS name.
 func Parse(line string) (Proxy, error) {
-	parts := strings.Split(strings.TrimSpace(line), ":")
+	line = strings.TrimSpace(line)
+	scheme := "http"
+	if before, after, ok := strings.Cut(line, "://"); ok {
+		scheme = strings.ToLower(before)
+		line = after
+	}
+	if scheme != "http" && scheme != "socks5" {
+		return Proxy{}, errors.New("proxy scheme must be http or socks5")
+	}
+
+	parts := strings.Split(line, ":")
 	if len(parts) != 4 {
-		return Proxy{}, errors.New("proxy line must use ip:port:username:password format")
+		return Proxy{}, errors.New("proxy line must use host:port:username:password format")
 	}
 
 	host := strings.TrimSpace(parts[0])
-	if ip := net.ParseIP(host); ip == nil || ip.To4() == nil {
-		return Proxy{}, errors.New("proxy host must be an IPv4 address")
+	if !validHost(host) {
+		return Proxy{}, errors.New("proxy host must be an IPv4 address or a DNS name")
 	}
 
 	port, err := strconv.Atoi(strings.TrimSpace(parts[1]))
@@ -36,6 +50,7 @@ func Parse(line string) (Proxy, error) {
 	}
 
 	proxy := Proxy{
+		Scheme:   scheme,
 		Host:     host,
 		Port:     port,
 		Username: strings.TrimSpace(parts[2]),
@@ -49,6 +64,34 @@ func Parse(line string) (Proxy, error) {
 	}
 
 	return proxy, nil
+}
+
+// validHost accepts an IPv4 address or a DNS name with at least two labels,
+// so a typo such as "not-an-ip" or "40.27.182" is still rejected.
+func validHost(host string) bool {
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.To4() != nil
+	}
+	labels := strings.Split(host, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	numeric := true
+	for _, label := range labels {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			switch {
+			case r >= '0' && r <= '9':
+			case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r == '-':
+				numeric = false
+			default:
+				return false
+			}
+		}
+	}
+	return !numeric
 }
 
 // ParseLines parses newline-separated proxy entries, ignoring blank lines.
@@ -69,10 +112,14 @@ func ParseLines(lines string) ([]Proxy, error) {
 	return proxies, nil
 }
 
-// URL returns an authenticated HTTP proxy URL.
+// URL returns an authenticated proxy URL.
 func (p Proxy) URL() *url.URL {
+	scheme := p.Scheme
+	if scheme == "" {
+		scheme = "http"
+	}
 	return &url.URL{
-		Scheme: "http",
+		Scheme: scheme,
 		Host:   fmt.Sprintf("%s:%d", p.Host, p.Port),
 		User:   url.UserPassword(p.Username, p.Password),
 	}

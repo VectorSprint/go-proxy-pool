@@ -30,6 +30,51 @@ func TestParseProxyLineBuildsHTTPProxyURL(t *testing.T) {
 	}
 }
 
+func TestParseSOCKS5ProxyLineWithDNSHost(t *testing.T) {
+	proxy, err := simpleproxy.Parse("socks5://dc.decodo.com:10001:user-abc-country-us:p+ss")
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	if got := proxy.URL().String(); got != "socks5://user-abc-country-us:p+ss@dc.decodo.com:10001" {
+		t.Fatalf("URL() = %q", got)
+	}
+}
+
+func TestParseHTTPSchemeMatchesThePlainForm(t *testing.T) {
+	proxy, err := simpleproxy.Parse("HTTP://proxy.example.com:3128:user:pass")
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	if got := proxy.URL().String(); got != "http://user:pass@proxy.example.com:3128" {
+		t.Fatalf("URL() = %q", got)
+	}
+}
+
+func TestProxyLiteralWithoutSchemeIsHTTP(t *testing.T) {
+	proxy := simpleproxy.Proxy{Host: "40.27.182.2", Port: 3128, Username: "user", Password: "pass"}
+
+	if got := proxy.URL().String(); got != "http://user:pass@40.27.182.2:3128" {
+		t.Fatalf("URL() = %q", got)
+	}
+}
+
+func TestIPv4RangeKeepsTheScheme(t *testing.T) {
+	proxy, err := simpleproxy.Parse("socks5://40.27.182.2:1080:user:pass")
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	proxies, err := simpleproxy.IPv4Range(proxy, 7, 7)
+	if err != nil {
+		t.Fatalf("IPv4Range() error = %v", err)
+	}
+	if got := proxies[0].URL().String(); got != "socks5://user:pass@40.27.182.7:1080" {
+		t.Fatalf("URL() = %q", got)
+	}
+}
+
 func TestParseLinesSkipsBlankLines(t *testing.T) {
 	proxies, err := simpleproxy.ParseLines(`
 40.27.182.2:3128:user:pass
@@ -97,6 +142,14 @@ func TestParseRejectsInvalidProxyLines(t *testing.T) {
 		"",
 		"40.27.182.2:3128:user",
 		"not-an-ip:3128:user:pass",
+		"40.27.182:3128:user:pass",
+		"999.27.182.2:3128:user:pass",
+		"-bad.example.com:3128:user:pass",
+		"bad_host.example.com:3128:user:pass",
+		"2001:db8::1:3128:user:pass",
+		"https://40.27.182.2:3128:user:pass",
+		"socks4://40.27.182.2:1080:user:pass",
+		"socks5://40.27.182.2:1080:user",
 		"40.27.182.2:not-a-port:user:pass",
 		"40.27.182.2:0:user:pass",
 		"40.27.182.2:3128::pass",
